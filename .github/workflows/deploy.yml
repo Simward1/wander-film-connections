@@ -1,0 +1,56 @@
+name: Deploy
+
+# Publishes the site to GitHub Pages, adding the TMDB key from the
+# TMDB_API_KEY repository secret so it isn't stored in the code.
+# Note: the key is still visible in the published page, because the app
+# calls TMDB directly from the browser.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add the TMDB key
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          if [ -z "$TMDB_API_KEY" ]; then
+            echo "::error::The TMDB_API_KEY secret is not set (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          mkdir _site
+          cp index.html manifest.json icon.png _site/
+          sed -i "s|__TMDB_API_KEY__|${TMDB_API_KEY}|" _site/index.html
+          if grep -q "__TMDB_API_KEY__" _site/index.html; then
+            echo "::error::The key placeholder was not replaced."
+            exit 1
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
